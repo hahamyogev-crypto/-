@@ -4,6 +4,7 @@ StartLimitIntervalSec=0
 
 [Service]
 EnvironmentFile=/boot/firmware/gta-he.conf
+EnvironmentFile=-/run/gta-he.env
 ExecStartPre=/bin/bash /opt/gta-he/setup-capture.sh
 ExecStart=/opt/gta-he/venv/bin/python /opt/gta-he/app.py
 # Keeps a log that can be read on any computer, at most once a minute.

@@ -4,6 +4,7 @@ import glob
 import os
 import queue
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -15,24 +16,36 @@ gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst  # noqa: E402
 
 import textproc as tp  # noqa: E402
+from usbmode import pick_mode  # noqa: E402
 
 env = os.environ.get
-W, H = 1920, 1080
+W, H = int(env("CAP_W", "1920")), int(env("CAP_H", "1080"))
 MODEL = "/opt/gta-he/model"
+
+
+def is_pi4():
+    try:
+        return "Raspberry Pi 4" in open("/proc/device-tree/model").read()
+    except OSError:
+        return False
 
 
 def find_source():
     want = env("SOURCE", "auto")
     csi = usb = None
+    unicam = False
     for path in sorted(glob.glob("/sys/class/video4linux/video*")):
         name = open(path + "/name").read().strip()
         dev = "/dev/" + os.path.basename(path)
         driver = os.path.basename(os.path.realpath(path + "/device/driver"))
         if name == "rp1-cfe-csi2_ch0":
             csi = csi or dev
+        elif name.startswith("unicam"):  # Pi 4: exists only when the bridge was found
+            csi = csi or dev
+            unicam = True
         elif driver == "uvcvideo":
             usb = usb or dev
-    has_bridge = any("tc358743" in open(p).read()
+    has_bridge = unicam or any("tc358743" in open(p).read()
                      for p in glob.glob("/sys/class/video4linux/v4l-subdev*/name"))
     if want != "usb" and csi and has_bridge:
         return "csi", csi
@@ -63,13 +76,20 @@ class Translator:
 
 
 def pipeline_text(kind, dev, passthrough):
+    global W, H
     if kind == "csi":
         src = f"v4l2src device={dev} ! video/x-raw,format=RGB,width={W},height={H}"
         # The bridge delivers BGR byte order although V4L2 labels it RGB.
         if env("SWAP_RB", "1") == "1":
             src += " ! capssetter caps=video/x-raw,format=BGR"
     else:
-        caps = env("USB_CAPS", f"image/jpeg,width={W},height={H},framerate=30/1")
+        caps = env("USB_CAPS", "auto")
+        if caps == "auto":
+            listing = subprocess.run(["v4l2-ctl", "-d", dev, "--list-formats-ext"],
+                                     capture_output=True, text=True).stdout
+            caps = pick_mode(listing, is_pi4())
+        W, H = (int(re.search(k + r"=(\d+)", caps).group(1)) for k in ("width", "height"))
+        print("usb mode:", caps, flush=True)
         src = f"v4l2src device={dev} ! {caps}" + (" ! jpegdec" if "jpeg" in caps else "")
     live = "queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream"
     sink = "videoconvert n-threads=3 ! kmssink sync=false"
@@ -80,7 +100,7 @@ def pipeline_text(kind, dev, passthrough):
         font = env("FONT", "DejaVu Sans Bold 26")
         p = (f"{src} ! tee name=t "
              f"t. ! {live} ! textoverlay name=sub font-desc=\"{font}\" valignment=bottom "
-             f"halignment=center line-alignment=center shaded-background=true ypad=20 ! {sink} "
+             f"halignment=center line-alignment=center shaded-background=true ypad=16 ! {sink} "
              f"t. ! {live} ! videorate drop-only=true ! video/x-raw,framerate=5/1 "
              f"! videocrop left={int(x0*W)} top={int(y0*H)} right={int((1-x1)*W)} "
              f"bottom={int((1-y1)*H)} ! videoconvert ! video/x-raw,format=GRAY8 "
@@ -118,7 +138,7 @@ def worker(frames, overlay):
             if not tp.changed(done, mask) or (not stable and done is None):
                 continue
             t0 = time.monotonic()
-            text = tp.ocr(mask)
+            text = tp.ocr(mask, 1.5 * 1080 / H)
             done = mask
             if not text:
                 if last:

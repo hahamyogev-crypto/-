@@ -1,7 +1,29 @@
 #!/bin/bash
-# Prepares a TC358743 HDMI input (X1300 / C790) on Raspberry Pi 5.
+# Prepares a TC358743 HDMI input (X1300 / C790) on Raspberry Pi 4 or 5.
 set -u
 [ "${SOURCE:-auto}" = usb ] && exit 0
+rm -f /run/gta-he.env
+
+# Pi 4: two CSI lanes, one plain video device. 720p60 fits, 1080p60 does not.
+for n in /sys/class/video4linux/video*/name; do
+  grep -q '^unicam' "$n" 2>/dev/null || continue
+  video=/dev/$(basename "$(dirname "$n")")
+  if [ ! -e /run/gta-he.edid ]; then
+    v4l2-ctl -d "$video" --set-edid=pad=0,type=hdmi || exit 1
+    touch /run/gta-he.edid
+    sleep 4
+  fi
+  t=$(v4l2-ctl -d "$video" --query-dv-timings) || { echo "no HDMI signal"; exit 1; }
+  w=$(sed -n 's/.*Active width: *//p' <<<"$t"); h=$(sed -n 's/.*Active height: *//p' <<<"$t")
+  [ "${h:-0}" -gt 0 ] || { echo "no HDMI signal"; exit 1; }
+  [ "$h" -le 720 ] || { echo "input is ${w}x${h}: set the PS5 resolution to 720p"; exit 1; }
+  v4l2-ctl -d "$video" --set-dv-bt-timings query || exit 1
+  v4l2-ctl -d "$video" --set-fmt-video=width="$w",height="$h",pixelformat=RGB3 || exit 1
+  printf 'CAP_W=%s\nCAP_H=%s\n' "$w" "$h" > /run/gta-he.env
+  echo "ready: $video ${w}x${h}"
+  exit 0
+done
+
 sub=""; media=""
 for n in /sys/class/video4linux/v4l-subdev*/name; do
   grep -q tc358743 "$n" 2>/dev/null && sub=/dev/$(basename "$(dirname "$n")")

@@ -32,8 +32,8 @@ def changed(a, b):
     return cv2.countNonZero(cv2.absdiff(a, b)) / ink > 0.12
 
 
-def ocr(mask):
-    img = cv2.resize(255 - mask, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+def ocr(mask, scale=1.5):
+    img = cv2.resize(255 - mask, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     img = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
     png = cv2.imencode(".png", img)[1].tobytes()
     out = subprocess.run(
