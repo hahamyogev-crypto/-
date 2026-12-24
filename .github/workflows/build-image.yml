@@ -1,0 +1,49 @@
+name: Build SD image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Raspberry Pi OS Lite
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y zerofree parted xz-utils
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://downloads.raspberrypi.com/raspios_lite_arm64_latest)
+          curl -fsSL "$url" -o "$(basename "$url")"
+          curl -fsSL "$url.sha256" | sha256sum -c -
+          xz -dc "$(basename "$url")" > gta-he.img && rm "$(basename "$url")"
+          truncate -s +3G gta-he.img
+      - name: Install into the image
+        run: |
+          set -euo pipefail
+          parted -s gta-he.img resizepart 2 100%
+          L=$(sudo losetup -fP --show gta-he.img)
+          sudo e2fsck -fy "${L}p2" || [ $? -le 1 ]
+          sudo resize2fs "${L}p2"
+          sudo mkdir -p /mnt/pi && sudo mount "${L}p2" /mnt/pi
+          sudo mount "${L}p1" /mnt/pi/boot/firmware
+          for d in dev dev/pts proc sys; do sudo mount --bind /$d /mnt/pi/$d; done
+          sudo mv /mnt/pi/etc/resolv.conf /mnt/pi/etc/resolv.conf.orig || true
+          sudo cp -L /etc/resolv.conf /mnt/pi/etc/resolv.conf
+          sudo mkdir /mnt/pi/root/src
+          sudo cp *.py *.sh gta-he.conf gta-he.service /mnt/pi/root/src/
+          sudo chroot /mnt/pi /bin/bash /root/src/install.sh
+          sudo rm -rf /mnt/pi/root/src /mnt/pi/etc/resolv.conf
+          sudo mv /mnt/pi/etc/resolv.conf.orig /mnt/pi/etc/resolv.conf || true
+          for d in dev/pts dev proc sys boot/firmware; do sudo umount /mnt/pi/$d; done
+          sudo umount /mnt/pi
+          sudo zerofree "${L}p2"
+          sudo losetup -d "$L"
+          xz -T0 -6 gta-he.img
+          sha256sum gta-he.img.xz > gta-he.img.xz.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" gta-he.img.xz gta-he.img.xz.sha256 --title "gta-he build ${{ github.run_number }}" --notes "Raspberry Pi 5 SD image"

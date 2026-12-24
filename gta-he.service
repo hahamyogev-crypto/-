@@ -1,0 +1,15 @@
+[Unit]
+Description=Hebrew subtitles over HDMI
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/boot/firmware/gta-he.conf
+ExecStartPre=/bin/bash /opt/gta-he/setup-capture.sh
+ExecStart=/opt/gta-he/venv/bin/python /opt/gta-he/app.py
+# Keeps a log that can be read on any computer, at most once a minute.
+ExecStopPost=/bin/bash -c '[ -n "$(find /boot/firmware/gta-he.log -mmin -1 2>/dev/null)" ] || journalctl -b -u gta-he -n 80 --no-pager > /boot/firmware/gta-he.log'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
