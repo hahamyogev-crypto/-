@@ -37,7 +37,10 @@ jobs:
           sudo chroot /mnt/pi /bin/bash /root/src/install.sh
           bash tests/make-clip.sh clip.h264 && sudo cp clip.h264 /mnt/pi/root/src/tests/
           sudo chroot /mnt/pi /bin/bash /root/src/tests/run.sh
-          mkdir -p out && sudo cp /mnt/pi/tmp/gta-he-test/* out/ && sudo chmod -R a+r out
+          mkdir -p out && sudo cp /mnt/pi/tmp/gta-he-test/* out/ && sudo chmod -R a+rX out
+          n=$(ls out/f*.png | wc -l); mkdir s && i=0; for p in out/f*.png; do i=$((i+1)); cp $p s/$(printf %03d $i).png; done
+          ffmpeg -loglevel error -i s/%03d.png -vf "scale=480:-2,tile=4x5" -frames:v 1 -q:v 6 sheet.jpg
+          echo "SHEET $(base64 -w0 sheet.jpg)"
           sudo rm -rf /mnt/pi/root/src /mnt/pi/tmp/gta-he-test /mnt/pi/etc/resolv.conf
           sudo mv /mnt/pi/etc/resolv.conf.orig /mnt/pi/etc/resolv.conf || true
           for d in dev/pts dev proc sys boot/firmware; do sudo umount /mnt/pi/$d; done
