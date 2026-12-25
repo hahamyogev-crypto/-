@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepares a TC358743 HDMI input (X1300 / C790) on Raspberry Pi 4 or 5.
 set -u
-[ "${SOURCE:-auto}" = usb ] && exit 0
+case "${SOURCE:-remote}" in usb|remote) exit 0;; esac
 rm -f /run/gta-he.env
 
 # Pi 4: two CSI lanes, one plain video device. 720p60 fits, 1080p60 does not.

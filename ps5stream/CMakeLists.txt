@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.16)
+project(ps5stream C CXX)
+# Path to a chiaki-ng checkout with its submodules
+set(CHIAKI_DIR "" CACHE PATH "chiaki-ng source")
+foreach(o TESTS CLI GUI SETSU STEAMDECK_NATIVE SPEEX FFMPEG_DECODER PI_DECODER STEAM_SHORTCUT)
+  set(CHIAKI_ENABLE_${o} OFF CACHE STRING "" FORCE)
+endforeach()
+add_subdirectory(${CHIAKI_DIR} chiaki EXCLUDE_FROM_ALL)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+add_executable(ps5stream ps5stream.c)
+target_link_libraries(ps5stream chiaki-lib PkgConfig::SDL2)
