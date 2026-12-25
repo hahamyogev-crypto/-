@@ -13,7 +13,7 @@ mkdir -p $O/state
 echo '{"account":"AQIDBAUGBwg=","regist_key":"deadbeef","rp_key":"00000000000000000000000000000000","ip":"127.0.0.1","id":"AABB","name":"Test"}' > $O/state/ps5.json
 SOURCE=remote PS5STREAM="$P $PWD/fake_ps5.py" STATE_FILE=$O/state/ps5.json PS5_BROADCAST=127.0.0.1 WEB_PORT=8099 \
 FAKE_PADS=1 TEST_H264=$PWD/clip.h264 PYTHONUNBUFFERED=1 \
-VIDEO_SINK="videoconvert ! videorate drop-only=true ! video/x-raw,framerate=1/1 ! pngenc ! multifilesink location=$O/f%03d.png sync=false" \
+VIDEO_SINK="videoconvert ! videorate drop-only=true ! video/x-raw,framerate=1/1 ! pngenc ! multifilesink location=$O/KIND%03d.png sync=false" \
 timeout 45 $P /opt/gta-he/app.py > $O/app.log 2>&1 || true
 kill $D; rm -r $O/state; cat $O/app.log
 grep -q "ms | Get in the car" $O/app.log && grep -q "ms | Where is the money" $O/app.log && grep -q woken $O/ps5.log

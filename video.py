@@ -19,8 +19,8 @@ LIVE = "queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstre
 Gst.init(None)
 
 
-def sink():
-    return env("VIDEO_SINK") or "videoconvert n-threads=3 ! kmssink sync=false"
+def sink(kind="stream"):
+    return env("VIDEO_SINK", "").replace("KIND", kind) or "videoconvert n-threads=3 ! kmssink sync=false"
 
 
 class Translator:

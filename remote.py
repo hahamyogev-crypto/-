@@ -88,7 +88,7 @@ class Remote:
             pipe = Gst.parse_launch(
                 "videotestsrc pattern=black is-live=true ! video/x-raw,width=1280,height=720,framerate=10/1 "
                 "! textoverlay name=sub font-desc=\"DejaVu Sans Bold 22\" valignment=center halignment=center "
-                f"line-alignment=center ! {video.sink()}")
+                f"line-alignment=center ! {video.sink('screen')}")
             pipe.set_state(Gst.State.PLAYING)
             self.screen = pipe
         self.screen.get_by_name("sub").set_property("text", text)
@@ -112,7 +112,7 @@ class Remote:
         elif not pads():
             text = f"לחצו על כפתור PS בשלט כדי להתחיל\n\nהגדרות: {page}"
         else:
-            text = f"ה-PS5 כבוי או מנותק\nהפעלה והגדרות: {page}"
+            text = f"לא מחובר ל-PS5\nהפעלה והגדרות: {page}"
         return text + (f"\n\n{self.message}" if self.message else "")
 
     # ---- main loop ----
