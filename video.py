@@ -48,7 +48,7 @@ def overlay_text(src, w, h):
     """src -> screen with an overlay named 'sub', plus a cropped 5 fps branch for OCR."""
     x0, y0, x1, y1 = (float(v) for v in env("CROP", "0.15,0.78,0.85,0.97").split(","))
     even = lambda v: int(v) // 2 * 2  # noqa: E731  chroma needs even offsets
-    font = env("FONT", "DejaVu Sans Bold 26")
+    font = env("FONT", "DejaVu Sans Bold 20")
     return (f"{src} ! tee name=t "
             f"t. ! {LIVE} ! textoverlay name=sub font-desc=\"{font}\" valignment=bottom "
             f"halignment=center line-alignment=center shaded-background=true ypad=16 ! {sink()} "
