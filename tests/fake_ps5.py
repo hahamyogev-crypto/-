@@ -17,6 +17,9 @@ elif sys.argv[1] == "stream":
     packet(b"J", b'{"event":"connected"}')
     data = open(os.environ["TEST_H264"], "rb").read()
     aud = b"\0\0\0\1\x09"
+    import array, math
+    tone = array.array("h", (int(6000 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(48000) for _ in "LR")).tobytes()
+    t0, n = time.time(), 0
     for f in data.split(aud)[1:]:
-        packet(b"V", aud + f); time.sleep(1 / 60)
+        packet(b"V", aud + f); n += 1; packet(b"A", tone[(n % 60) * 3200:(n % 60) * 3200 + 3200]); time.sleep(max(0, t0 + n / 60 - time.time()))
     packet(b"J", b'{"event":"quit","code":12,"error":false,"reason":"Remote shutdown"}')

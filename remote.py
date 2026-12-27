@@ -10,6 +10,7 @@ import time
 
 import ps5
 import video
+import viewer
 import web
 from video import Gst, env
 
@@ -46,6 +47,16 @@ def pads():
     return n
 
 
+def has_screen():
+    """Is a TV or monitor plugged into the Pi itself?"""
+    if env("VIDEO_SINK"):
+        return True
+    for p in glob.glob("/sys/class/drm/card*-HDMI-A-*/status"):
+        if open(p).read().strip() == "connected":
+            return True
+    return False
+
+
 def decoder():
     if env("DECODER"):
         return env("DECODER")
@@ -67,6 +78,9 @@ class Remote:
         self.proc = None
         self.screen = None
         self.translate = None
+        self.viewers = viewer.Viewers(lambda: self.tell("idr"))
+        self.sub_changed = threading.Condition()
+        self.sub_seq, self.sub_text = 0, ""
 
     # ---- used by the setup page ----
     def status(self):
@@ -75,15 +89,43 @@ class Remote:
                 "name": p.get("name", ""), "pads": pads(), "phase": self.phase,
                 "message": self.message, "passcode": self.need_passcode}
 
-    def send_passcode(self, pin):
+    def tell(self, line):
         proc = self.proc
-        if proc and proc.stdin:
-            proc.stdin.write(f"pin {pin}\n".encode())
-            proc.stdin.flush()
-            self.need_passcode = False
+        if proc:
+            try:
+                with self.lock:
+                    proc.stdin.write((line + "\n").encode())
+                    proc.stdin.flush()
+            except (OSError, ValueError):
+                pass
+
+    def send_passcode(self, pin):
+        self.tell(f"pin {pin}")
+        self.need_passcode = False
+
+    # ---- used by the watch page ----
+    def watch(self):
+        if self.phase != "streaming":
+            text = "מתחבר ל-PS5..." if self.phase == "connecting" else "המשחק לא פועל. מתחילים בדף ההגדרות."
+            raise ValueError(self.message or text)
+        v = self.viewers.add()
+        return {"id": v.id, "sdp": v.offer()}
+
+    def set_subtitle(self, text):
+        with self.sub_changed:
+            self.sub_seq, self.sub_text = self.sub_seq + 1, text
+            self.sub_changed.notify_all()
+
+    def next_subtitle(self, seq):
+        with self.sub_changed:
+            self.sub_changed.wait_for(lambda: self.sub_seq != seq, 20)
+            return {"seq": self.sub_seq, "text": self.sub_text}
 
     # ---- TV status screen ----
     def show(self, text):
+        if not has_screen():
+            self.hide()
+            return
         if self.screen is None:
             pipe = Gst.parse_launch(
                 "videotestsrc pattern=black is-live=true ! video/x-raw,width=1280,height=720,framerate=10/1 "
@@ -107,6 +149,8 @@ class Remote:
         if not ip:
             return "אין חיבור לרשת\nיש לחבר כבל רשת, או למלא WIFI_NAME ו-WIFI_PASSWORD\nבקובץ gta-he.conf שבכרטיס"
         page = f"http://{ip}"
+        if pairing.get("regist_key"):
+            page += "\nצפייה במסך אחר: " + page + "/watch"
         if not pairing.get("regist_key"):
             text = f"להגדרה ראשונה, פתחו בטלפון:\n{page}"
         elif not pads():
@@ -185,6 +229,8 @@ class Remote:
     def session(self, pairing):
         """One stream. True when it is worth trying again."""
         e = dict(os.environ)
+        screen = has_screen()
+        e["LOCAL_AUDIO"] = "1" if screen else "0"
         e.setdefault("AUDIODEV", env("AUDIO_OUT") or "default:CARD=vc4hdmi0")
         self.proc = proc = subprocess.Popen(ps5.HELPER + ["stream"], stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, env=e)
@@ -199,6 +245,9 @@ class Remote:
                 kind, data = ps5.read_packet(proc.stdout)
                 if kind is None:
                     break
+                if kind == "sound":
+                    self.viewers.audio(data)
+                    continue
                 if kind == "event":
                     print("ps5:", json.dumps(data), flush=True)
                     if data["event"] == "passcode":
@@ -213,9 +262,10 @@ class Remote:
                     continue
                 if pipe is None:
                     self.hide()
-                    pipe, src, stop_ocr = self.play()
+                    pipe, src, stop_ocr = self.play(screen)
                     self.phase, self.message, self.need_passcode = "streaming", "", False
                 src.emit("push-buffer", Gst.Buffer.new_wrapped(data))
+                self.viewers.video(data)
                 err = video.pop_error(pipe)
                 if err:
                     print("video error:", err, flush=True)
@@ -226,6 +276,8 @@ class Remote:
             self.need_passcode = False
             if stop_ocr:
                 stop_ocr.set()
+            self.viewers.close()
+            self.set_subtitle("")
             if pipe:
                 pipe.set_state(Gst.State.NULL)
             try:
@@ -243,23 +295,20 @@ class Remote:
     def watch_stop(self, proc):
         while proc.poll() is None:
             if self.stop_request.wait(0.3):
-                try:
-                    proc.stdin.write(b"stop\n")
-                    proc.stdin.flush()
-                except (OSError, ValueError):
-                    pass
+                self.tell("stop")
                 return
 
-    def play(self):
+    def play(self, screen):
         head = ("appsrc name=in is-live=true do-timestamp=true format=time max-bytes=0 "
                 "caps=video/x-h264,stream-format=byte-stream,alignment=au "
                 f"! h264parse ! {decoder()}")
-        if env("PASSTHROUGH", "0") == "1":
+        if screen and env("PASSTHROUGH", "0") == "1":
             pipe, stop = Gst.parse_launch(f"{head} ! {video.LIVE} ! {video.sink()}"), None
         else:
-            pipe = Gst.parse_launch(video.overlay_text(head, WIDTH, HEIGHT))
+            build = video.overlay_text if screen else video.ocr_only
+            pipe = Gst.parse_launch(build(head, WIDTH, HEIGHT))
             while self.translate is None:  # only right after power-on
                 time.sleep(0.1)
-            stop = video.start_ocr(pipe, HEIGHT, self.translate)
+            stop = video.start_ocr(pipe, HEIGHT, self.translate, self.set_subtitle)
         pipe.set_state(Gst.State.PLAYING)
         return pipe, pipe.get_by_name("in"), stop

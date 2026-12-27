@@ -136,7 +136,7 @@ def read_packet(stream):
         return None, None
     if head[:1] == b"J":
         return "event", json.loads(data)
-    return "video", data
+    return ("sound" if head[:1] == b"A" else "video"), data
 
 
 def register(ip, account, pin):

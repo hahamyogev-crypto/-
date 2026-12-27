@@ -1,0 +1,22 @@
+name: Browser test
+on:
+  push:
+    branches: [main, dev]
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi python3-venv python3-numpy python3-opencv gir1.2-gstreamer-1.0 \
+            gir1.2-gst-plugins-base-1.0 gir1.2-gst-plugins-bad-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-nice tesseract-ocr tesseract-ocr-eng ffmpeg fonts-dejavu-core
+          /usr/bin/python3 -m venv --system-site-packages /tmp/venv
+          /tmp/venv/bin/pip install -q ctranslate2 sentencepiece playwright "numpy<2"
+          mkdir -p /tmp/model && /tmp/venv/bin/python get-model.py /tmp/model
+          bash tests/make-clip.sh /tmp/clip.h264
+      - run: PATH=/tmp/venv/bin:$PATH MODEL_DIR=/tmp/model timeout 120 python3 tests/browser.py /tmp/clip.h264
+      - run: test -f watch.png && ffmpeg -loglevel error -i watch.png -vf scale=960:-2 -q:v 5 watch.jpg && echo "SHEET $(base64 -w0 watch.jpg)"
+        if: always()

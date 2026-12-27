@@ -44,27 +44,28 @@ class Translator:
         return self.cache[text]
 
 
-def overlay_text(src, w, h):
-    """src -> screen with an overlay named 'sub', plus a cropped 5 fps branch for OCR."""
+def ocr_branch(w, h):
     x0, y0, x1, y1 = (float(v) for v in env("CROP", "0.15,0.78,0.85,0.97").split(","))
     even = lambda v: int(v) // 2 * 2  # noqa: E731  chroma needs even offsets
-    font = env("FONT", "DejaVu Sans Bold 20")
-    return (f"{src} ! tee name=t "
-            f"t. ! {LIVE} ! textoverlay name=sub font-desc=\"{font}\" valignment=bottom "
-            f"halignment=center line-alignment=center shaded-background=true ypad=16 ! {sink()} "
-            f"t. ! {LIVE} ! videorate drop-only=true ! video/x-raw,framerate=5/1 "
+    return (f"videorate drop-only=true ! video/x-raw,framerate=5/1 "
             f"! videocrop left={even(x0*w)} top={even(y0*h)} right={even((1-x1)*w)} "
             f"bottom={even((1-y1)*h)} ! videoconvert ! video/x-raw,format=GRAY8 "
             f"! appsink name=ocr emit-signals=true max-buffers=1 drop=true sync=false")
 
 
-def worker(frames, overlay, height, translate, stop):
+def overlay_text(src, w, h):
+    """src -> screen with an overlay named 'sub', plus a cropped 5 fps branch for OCR."""
+    font = env("FONT", "DejaVu Sans Bold 20")
+    return (f"{src} ! tee name=t "
+            f"t. ! {LIVE} ! textoverlay name=sub font-desc=\"{font}\" valignment=bottom "
+            f"halignment=center line-alignment=center shaded-background=true ypad=16 ! {sink()} "
+            f"t. ! {LIVE} ! {ocr_branch(w, h)}")
+
+
+def worker(frames, show, height, translate, stop):
     threshold = int(env("THRESHOLD", "200"))
     prev = done = None
     last, empty_since = "", None
-
-    def show(text):
-        overlay.set_property("text", text)
 
     while not stop.is_set():
         try:
@@ -104,7 +105,12 @@ def worker(frames, overlay, height, translate, stop):
             print("subtitle error:", e, flush=True)
 
 
-def start_ocr(pipe, height, translate):
+def ocr_only(src, w, h):
+    """Just the 5 fps OCR branch, for when no screen is attached to the Pi."""
+    return f"{src} ! {LIVE} ! {ocr_branch(w, h)}"
+
+
+def start_ocr(pipe, height, translate, on_text=None):
     """Connect the OCR branch to a worker thread. Returns an Event that stops it."""
     frames, stop = queue.Queue(maxsize=1), threading.Event()
 
@@ -120,9 +126,17 @@ def start_ocr(pipe, height, translate):
             frames.put_nowait(img)
         return Gst.FlowReturn.OK
 
+    overlay = pipe.get_by_name("sub")
+
+    def show(text):
+        if overlay:
+            overlay.set_property("text", text)
+        if on_text:
+            on_text(text)
+
     pipe.get_by_name("ocr").connect("new-sample", on_sample)
     threading.Thread(target=worker, daemon=True,
-                     args=(frames, pipe.get_by_name("sub"), height, translate, stop)).start()
+                     args=(frames, show, height, translate, stop)).start()
     return stop
 
 

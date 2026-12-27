@@ -2,8 +2,9 @@
 // Small Remote Play client on top of chiaki-ng's library.
 //   ps5stream register   stdin: "<host> <account id base64> <pin>"
 //   ps5stream stream     stdin: "<host> <regist key> <rp key hex> <account id base64> <720|1080>"
-//                        later lines on stdin: "pin 1234" (console passcode), "stop"
-// stdout: packets of  type(1) length(4, little endian) payload.  'V' = H.264 frame, 'J' = JSON event
+//                        later lines on stdin: "pin 1234" (console passcode), "idr" (new key frame), "stop"
+// stdout: packets of  type(1) length(4, little endian) payload.  'V' = H.264 frame,
+//         'A' = 48 kHz stereo s16 sound, 'J' = JSON event.  LOCAL_AUDIO=1 also plays the sound here
 #include <chiaki/base64.h>
 #include <chiaki/controller.h>
 #include <chiaki/opusdecoder.h>
@@ -158,6 +159,9 @@ static bool video_cb(uint8_t *buf, size_t size, int32_t lost, bool recovered, vo
 static void audio_settings_cb(uint32_t channels, uint32_t rate, void *user)
 {
 	App *app = user;
+	const char *local = getenv("LOCAL_AUDIO");
+	if(!local || strcmp(local, "1"))
+		return;
 	if(app->audio)
 		SDL_CloseAudioDevice(app->audio);
 	SDL_AudioSpec want = { 0 };
@@ -176,6 +180,7 @@ static void audio_settings_cb(uint32_t channels, uint32_t rate, void *user)
 static void audio_frame_cb(int16_t *buf, size_t samples, void *user)
 {
 	App *app = user;
+	packet('A', (const uint8_t *)buf, samples * 4, NULL, 0);
 	if(!app->audio)
 		return;
 	// Never let sound fall more than ~120 ms behind.
@@ -218,6 +223,8 @@ static void *stdin_thread(void *user)
 		line[strcspn(line, "\r\n")] = 0;
 		if(!strncmp(line, "pin ", 4))
 			chiaki_session_set_login_pin(&app->session, (const uint8_t *)line + 4, strlen(line + 4));
+		else if(!strcmp(line, "idr"))
+			chiaki_session_request_idr(&app->session);
 		else if(!strcmp(line, "stop"))
 			break;
 	}

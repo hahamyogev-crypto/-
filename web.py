@@ -12,6 +12,8 @@ import ps5
 
 PORT = int(os.environ.get("WEB_PORT", "80"))
 PAIR_LOCK = threading.Lock()
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch.html"), encoding="utf-8") as _f:
+    WATCH = _f.read()
 
 PAGE = """<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>כתוביות בעברית ל-PS5</title>
@@ -37,7 +39,8 @@ button{background:#1559c7;color:#fff;border:0;font-weight:600}button:disabled{op
 <button onclick="go('controller',{})">חיבור השלט</button><p>אפשר גם פשוט לחבר את השלט ל-Pi בכבל USB.</p></section>
 <section id="pc" hidden><h2>קוד הגישה של המשתמש ב-PS5</h2><input id="code" inputmode="numeric" maxlength="4" aria-label="קוד גישה">
 <button onclick="go('passcode',{pin:code.value})">שליחה</button></section>
-<section><h2>4. משחקים</h2><button onclick="go('start',{})">התחלה</button><button class="alt" onclick="go('stop',{})">עצירה</button></section>
+<section><h2>4. משחקים</h2><button onclick="go('start',{})">התחלה</button>
+<p>המשחק עם הכתוביות מוצג בכתובת הזו. אפשר לפתוח אותה בדפדפן של הטלוויזיה, המחשב או הטלפון:<br><a id="w" href="/watch" dir="ltr"></a></p><button class="alt" onclick="go('stop',{})">עצירה</button></section>
 <script>
 const $=i=>document.getElementById(i);let busy=false;
 async function api(p,b){const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Setup':'1'},body:JSON.stringify(b||{})});return r.json()}
@@ -48,7 +51,7 @@ async function find(){busy=true;$('msg').textContent='מחפש...';const r=await
  c.hidden=!r.consoles.length;$('msg').textContent=r.consoles.length?'נמצא':'לא נמצא PS5. בדקו שהוא דלוק ובאותה רשת.';setTimeout(()=>busy=false,4000)}
 async function tick(q){try{const s=await api('status');$('h1').className=s.account?'ok':'';$('h2').className=s.paired?'ok':'';$('h3').className=s.pads?'ok':'';
  $('pc').hidden=!s.passcode;if(!busy&&!q)$('msg').textContent=s.message||({connecting:'מתחבר...',streaming:'משחקים!'})[s.phase]||''}catch(e){}}
-setInterval(tick,3000);tick();
+$('w').textContent=location.origin+'/watch';setInterval(tick,3000);tick();
 </script></html>""".replace("LOGIN", ps5.LOGIN_URL.replace("&", "&amp;"))
 
 
@@ -144,6 +147,16 @@ def handle(remote, action, body):
         remote.stop_request.clear()
         remote.start_request.set()
         return {"ok": "מתחיל..."}
+    if action == "watch":
+        return remote.watch()
+    if action == "answer":
+        v = remote.viewers.get(str(body.get("id", "")))
+        if not v:
+            raise ValueError("החיבור פג.")
+        v.answer(str(body.get("sdp", "")))
+        return {"ok": ""}
+    if action == "subtitle":
+        return remote.next_subtitle(body.get("seq"))
     if action == "stop":
         remote.start_request.clear()
         remote.stop_request.set()
@@ -173,6 +186,8 @@ def serve(remote):
         def do_GET(self):
             if not self.allowed():
                 return self.reply(403, "text/plain", b"")
+            if self.path == "/watch":
+                return self.reply(200, "text/html", WATCH.encode())
             if self.path != "/":
                 return self.reply(404, "text/plain", b"")
             self.reply(200, "text/html", PAGE.encode())
@@ -180,7 +195,7 @@ def serve(remote):
         def do_POST(self):
             # The custom header keeps other web sites from sending commands here.
             size = int(self.headers.get("Content-Length") or 0)
-            if not self.allowed() or self.headers.get("X-Setup") != "1" or size > 10000:
+            if not self.allowed() or self.headers.get("X-Setup") != "1" or size > 60000:
                 return self.reply(403, "text/plain", b"")
             try:
                 body = json.loads(self.rfile.read(size) or b"{}")
