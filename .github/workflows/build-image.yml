@@ -33,7 +33,7 @@ jobs:
           sudo mv /mnt/pi/etc/resolv.conf /mnt/pi/etc/resolv.conf.orig || true
           sudo cp -L /etc/resolv.conf /mnt/pi/etc/resolv.conf
           sudo mkdir /mnt/pi/root/src
-          sudo cp -r *.py *.sh gta-he.conf gta-he.service ps5stream tests /mnt/pi/root/src/
+          sudo cp -r *.py *.sh *.html gta-he.conf gta-he.service ps5stream tests /mnt/pi/root/src/
           sudo chroot /mnt/pi /bin/bash /root/src/install.sh
           bash tests/make-clip.sh clip.h264 && sudo cp clip.h264 /mnt/pi/root/src/tests/
           sudo chroot /mnt/pi /bin/bash /root/src/tests/run.sh
