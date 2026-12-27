@@ -28,7 +28,7 @@ function connect(){
   retry(15000);
   return c.setRemoteDescription({type:'offer',sdp:r.sdp}).then(function(){return c.createAnswer()}).then(function(a){return c.setLocalDescription(a)})
    .then(function(){return api('answer',{id:r.id,sdp:c.localDescription.sdp})}).then(function(x){if(x.error)throw x.error})
- }).catch(function(){$('info').textContent='אין תשובה מה-Pi';retry(3000)})}
+ }).catch(function(e){console.error('watch: '+e);$('info').textContent='אין תשובה מה-Pi';retry(3000)})}
 v.addEventListener('playing',function(){clearTimeout(timer);$('info').textContent=''});
 $('go').onclick=function(){v.muted=false;v.play();var e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(f)try{f.call(e)}catch(x){}
  this.hidden=true};
