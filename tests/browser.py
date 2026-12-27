@@ -18,7 +18,8 @@ try:
               if(pc){(await pc.getStats()).forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video'){o.fps=r.framesPerSecond;o.dec=r.framesDecoded;o.drop=r.framesDropped;o.delay=r.jitterBufferEmittedCount?Math.round(1000*r.jitterBufferDelay/r.jitterBufferEmittedCount):0}
               if(r.type==='inbound-rtp'&&r.kind==='audio')o.energy=r.totalAudioEnergy})}return o}""")
             if i % 4 == 0 or s["sub"]: print(s, flush=True)
-            if s["sub"] and (s.get("dec") or 0) > 60 and s["t"] > 1:
+            if s["t"] > 0.5 and g.is_visible("#go"): g.click("#go")
+            if s["sub"] and (s.get("dec") or 0) > 60 and s.get("energy", 0) > 0:
                 best = s; g.screenshot(path="watch.png"); break
         assert best and best["w"] == 1280 and best["energy"] > 0, best
         print("PASSED")

@@ -6,8 +6,15 @@ echo "--- helper: connection to nowhere must end with a clean 'quit' event"
 printf '127.0.0.1 deadbeef 00000000000000000000000000000000 AQIDBAUGBwg= 720\n' > $O/in
 ( cat $O/in; sleep 5 ) | timeout 20 /opt/gta-he/ps5stream stream > $O/helper.out 2> $O/helper.err || true
 rm $O/in; grep -aq '"event":"quit"' $O/helper.out || { cat $O/helper.err; exit 1; }
-echo "--- full run"
+echo "--- network output parts"
 P=/opt/gta-he/venv/bin/python
+(cd /opt/gta-he && $P -c "
+import viewer, time
+v = viewer.Viewer(lambda: None)
+v.video(open('$PWD/clip.h264', 'rb').read(60000), True)
+print('offer has video and sound:', all(m in v.offer() for m in ('H264/90000', 'OPUS/48000')))
+v.close()") | tee $O/offer.log; grep -q "sound: True" $O/offer.log
+echo "--- full run"
 $P fake_ps5.py discovery > $O/ps5.log 2>&1 & D=$!
 mkdir -p $O/state
 echo '{"account":"AQIDBAUGBwg=","regist_key":"deadbeef","rp_key":"00000000000000000000000000000000","ip":"127.0.0.1","id":"AABB","name":"Test"}' > $O/state/ps5.json
