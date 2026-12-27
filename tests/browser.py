@@ -10,7 +10,8 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(channel="chrome"); g = b.new_page(viewport={"width": 1280, "height": 720})
         g.on("console", lambda m: print("console:", m.text)); time.sleep(2)
-        g.goto("http://127.0.0.1:8099/watch"); best = {}; g.evaluate("window._f=api;api=(p,b)=>_f(p,b).then(r=>{if(p!='subtitle')console.log(p,JSON.stringify(b||{}).slice(0,3000),JSON.stringify(r).slice(0,3000));return r})")
+        g.add_init_script("const F=fetch;window.fetch=async(u,o)=>{const r=await F(u,o);if(/watch|answer/.test(u)){console.log(u,o.body,await r.clone().text())}return r}")
+        g.goto("http://127.0.0.1:8099/watch"); best = {}
         for i in range(60):
             time.sleep(0.5)
             s = g.evaluate("""async()=>{const v=document.getElementById('v');let o={w:v.videoWidth,h:v.videoHeight,t:v.currentTime,sub:document.getElementById('sub').textContent,info:document.getElementById('info').textContent};
