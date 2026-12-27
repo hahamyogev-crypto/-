@@ -51,7 +51,7 @@ class Viewer:
         for i in range(2):
             t = self.rtc.emit("get-transceiver", i)
             t.set_property("direction", GstWebRTC.WebRTCRTPTransceiverDirection.SENDONLY)
-            t.set_property("do-nack", True)
+            t.set_property("do-nack", i == 0)  # video only: Chrome rejects it on sound
         self.rtc.connect("on-negotiation-needed", self._negotiate)
         self.rtc.connect("notify::ice-gathering-state", self._gathered)
         self.rtc.connect("notify::connection-state", self._state)
