@@ -8,10 +8,11 @@ printf '127.0.0.1 deadbeef 00000000000000000000000000000000 AQIDBAUGBwg= 720\n' 
 rm $O/in; grep -aq '"event":"quit"' $O/helper.out || { cat $O/helper.err; exit 1; }
 echo "--- network output parts"
 P=/opt/gta-he/venv/bin/python
+C=$PWD/clip.h264
 (cd /opt/gta-he && $P -c "
 import viewer, time
 v = viewer.Viewer(lambda: None)
-v.video(open('$PWD/clip.h264', 'rb').read(60000), True)
+v.video(open('$C', 'rb').read(60000), True)
 print('offer has video and sound:', all(m in v.offer() for m in ('H264/90000', 'OPUS/48000')))
 v.close()") | tee $O/offer.log; grep -q "sound: True" $O/offer.log
 echo "--- full run"

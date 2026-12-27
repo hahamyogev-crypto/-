@@ -16,6 +16,7 @@ KEY = re.compile(rb"\x00\x00\x01[\x05\x25\x45\x65]")
 PROFILE = re.compile(r"profile-level-id=([0-9a-fA-F]{6})")
 SAFE_PROFILE = "42e01f"  # the one every browser agrees to; they decode the others as well
 MAX_VIEWERS = 3
+Gst.init(None)
 
 
 def is_key(frame):
