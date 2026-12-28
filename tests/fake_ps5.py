@@ -22,7 +22,7 @@ elif sys.argv[1] == "stream":
     t0, n = time.time(), 0
     def bare(f):
         # Like the real console: after the first frame, no parameter sets are repeated.
-        parts = re.split(rb"(?=\0\0\1)", f)
+        parts = re.split(rb"(?=\x00\x00\x01)", f)
         return b"".join(p for p in parts[1:] if p[3] & 31 in (1, 5))
     for f in data.split(aud)[1:]:
         packet(b"V", aud + f if n == 0 else bare(aud + f)); n += 1; packet(b"A", tone[(n % 60) * 3200:(n % 60) * 3200 + 3200]); time.sleep(max(0, t0 + n / 60 - time.time()))
