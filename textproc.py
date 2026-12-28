@@ -37,10 +37,23 @@ def ocr(mask, scale=1.5):
     img = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
     png = cv2.imencode(".png", img)[1].tobytes()
     out = subprocess.run(
-        ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6"],
+        ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6", "tsv"],
         input=png, capture_output=True, timeout=10, check=True,
     ).stdout.decode("utf-8", "replace")
-    return clean(out)
+    return clean(confident(out))
+
+
+def confident(tsv):
+    """Text from tesseract's table, or '' when it is mostly guessing (menus, scenery)."""
+    words = []
+    for row in tsv.splitlines()[1:]:
+        c = row.split("\t")
+        if len(c) == 12 and c[11].strip():
+            words.append((float(c[10]), c[11].strip()))
+    total = sum(len(w) for _, w in words)
+    if not total or sum(p * len(w) for p, w in words) / total < 70:
+        return ""
+    return " ".join(w for p, w in words if p >= 30)
 
 
 def clean(text):

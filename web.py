@@ -6,6 +6,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import ps5
@@ -41,6 +42,7 @@ button{background:#1559c7;color:#fff;border:0;font-weight:600}button:disabled{op
 <button onclick="go('passcode',{pin:code.value})">שליחה</button></section>
 <section><h2>4. משחקים</h2><button onclick="go('start',{})">התחלה</button>
 <p>המשחק עם הכתוביות מוצג בכתובת הזו. אפשר לפתוח אותה בדפדפן של הטלוויזיה, המחשב או הטלפון:<br><a id="w" href="/watch" dir="ltr"></a></p><button class="alt" onclick="go('stop',{})">עצירה</button></section>
+<section><h2>תחזוקה</h2><button class="alt" onclick="go('update',{})">עדכון התוכנה</button><p><a href="/log">יומן לאיתור תקלות</a></p></section>
 <script>
 const $=i=>document.getElementById(i);let busy=false;
 async function api(p,b){const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Setup':'1'},body:JSON.stringify(b||{})});return r.json()}
@@ -99,7 +101,35 @@ def pair_controller(seconds=30):
             scan.kill()
 
 
+RAW = "https://raw.githubusercontent.com/hahamyogev-crypto/-/main/"
+FIX = "/boot/firmware/fix"
+FILES = ["fix/sitecustomize.py", "viewer.py", "web.py", "remote.py", "video.py", "ps5.py",
+         "textproc.py", "usbmode.py", "watch.html"]
+
+
+def update():
+    """Fetch the current program files from the project page and restart."""
+    new = {}
+    for name in FILES:
+        with urllib.request.urlopen(RAW + name, timeout=20) as r:
+            data = r.read()
+        if name.endswith(".py"):
+            compile(data, name, "exec")
+        new[os.path.basename(name)] = data
+    os.makedirs(FIX, exist_ok=True)
+    for name, data in new.items():
+        with open(os.path.join(FIX, name + ".new"), "wb") as f:
+            f.write(data)
+    for name in new:
+        os.replace(os.path.join(FIX, name + ".new"), os.path.join(FIX, name))
+    os.sync()
+    threading.Timer(1, subprocess.run, [["systemctl", "--no-block", "restart", "gta-he"]]).start()
+
+
 def handle(remote, action, body):
+    if action == "update":
+        update()
+        return {"ok": "עודכן. התוכנה עולה מחדש, חכו כחצי דקה."}
     if action == "status":
         return remote.status()
     if action == "find":
@@ -188,6 +218,10 @@ def serve(remote):
                 return self.reply(403, "text/plain", b"")
             if self.path == "/watch":
                 return self.reply(200, "text/html", WATCH.encode())
+            if self.path == "/log":
+                out = subprocess.run(["journalctl", "-b", "-u", "gta-he", "-n", "300", "--no-pager", "-o", "cat"],
+                                     capture_output=True).stdout
+                return self.reply(200, "text/plain", out)
             if self.path != "/":
                 return self.reply(404, "text/plain", b"")
             self.reply(200, "text/html", PAGE.encode())

@@ -36,6 +36,7 @@ $D/venv/bin/python -c "
 import sys; sys.path.insert(0, '$D')
 import video; print('test translation:', video.Translator()('Get in the car. We have to go.'))"
 [ -f /boot/firmware/gta-he.conf ] || cp gta-he.conf /boot/firmware/gta-he.conf
+mkdir -p /boot/firmware/fix && cp fix/sitecustomize.py /boot/firmware/fix/
 C=/boot/firmware/config.txt
 grep -q '^dtoverlay=tc358743' $C || printf '\n[pi5]\ndtoverlay=tc358743,4lane=1\n[pi4]\ndtoverlay=tc358743\n[all]\ndtoverlay=tc358743-audio\n' >> $C
 L=/boot/firmware/cmdline.txt
