@@ -20,8 +20,3 @@ jobs:
       - run: PATH=/tmp/venv/bin:$PATH MODEL_DIR=/tmp/model timeout 120 python3 tests/browser.py /tmp/clip.h264
       - run: test -f watch.png && ffmpeg -loglevel error -i watch.png -vf scale=960:-2 -q:v 5 watch.jpg && echo "SHEET $(base64 -w0 watch.jpg)"
         if: always()
-      - name: old version against the same stream
-        if: always()
-        run: |
-          mkdir /tmp/old && cp -r . /tmp/old/r && cd /tmp/old/r && curl -fsSL https://raw.githubusercontent.com/hahamyogev-crypto/-/f50ed02/viewer.py -o viewer.py
-          PATH=/tmp/venv/bin:$PATH MODEL_DIR=/tmp/model timeout 120 python3 tests/browser.py /tmp/clip.h264 2>&1 | grep -v "/api/" | cut -c1-200 | sed 's/^/OLD /' | tail -25 || true
