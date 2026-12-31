@@ -57,6 +57,19 @@ def has_screen():
     return False
 
 
+def free_screen():
+    """Turn off the system's first-boot 'enter new username' dialog; it needs a
+    keyboard and covers the TV. No login account is created."""
+    for cmd in (["systemctl", "mask", "--now", "userconfig.service"],
+                ["systemctl", "stop", "getty@tty1.service"], ["chvt", "7"]):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            if r.returncode:
+                print("screen setup:", " ".join(cmd), r.stderr.strip()[:200], flush=True)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print("screen setup:", cmd[0], type(e).__name__, flush=True)
+
+
 def decoder():
     if env("DECODER"):
         return env("DECODER")
@@ -162,6 +175,9 @@ class Remote:
     # ---- main loop ----
     def run(self):
         web.serve(self)
+        if not env("VIDEO_SINK") and not env("FAKE_PADS"):
+            free_screen()
+            print("screen attached:", has_screen(), flush=True)
         threading.Thread(target=self.load_translator, daemon=True).start()
         last_pads, last_state = 0, "standby"
         while True:

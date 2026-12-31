@@ -45,6 +45,7 @@ install -m 644 gta-he.service /etc/systemd/system/
 # Lets phones and computers open http://gta-he.local
 echo gta-he > /etc/hostname
 sed -i 's/^127\.0\.1\.1.*/127.0.1.1\tgta-he/' /etc/hosts
+systemctl mask userconfig.service
 systemctl enable gta-he.service bluetooth.service
 apt-get clean
 echo "Done. Reboot to start."
